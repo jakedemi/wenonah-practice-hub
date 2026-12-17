@@ -45,3 +45,5 @@ The local server stores data in `.localdata/` and prints sign-in links instead o
 
 - Production: https://portal.wenonahbk.com (live data, real email).
 - Preview: https://wenonah-practice-hub-preview.netlify.app (test data, no email; the sign-in link is shown on the sign-in page so it can be tested without email).
+
+<!-- deploy flow test -->
