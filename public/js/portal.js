@@ -87,94 +87,88 @@ async function pFinancials(pb) {
   $$("[data-rep]", pb).forEach(el => el.onclick = () => { PREPORT = el.dataset.rep; drawPortal(); });
 }
 
-// ----- Transaction / Non-transaction questions: one simple list, answer right on each question -----
-const PQ = { view: "open", text: "", multi: false, checked: new Set() };
+// ----- Transaction / Non-transaction questions: spreadsheet layout, one Send button for all answers -----
+const PQ = { show: "all", text: "", drafts: {} };   // drafts survive redraws, tab switches and file uploads
 const longDate = d => { if (!d) return ""; const x = new Date(d.length === 10 ? d + "T12:00" : d); return isNaN(x) ? esc(d) : x.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); };
 const acctName = a => String(a || "").replace(/^\s*\d+\s*-\s*/, "");
 const signed = q => { const n = toNum(q.amount); if (n === null) return null; return /deposit|credit|refund/i.test(q.type || "") ? Math.abs(n) : -Math.abs(n); };
-const PVIEWS = [["open", "Needs your answer"], ["answered", "Answered"], ["resolved", "Done"]];
+const pendingDrafts = () => Object.entries(PQ.drafts).filter(([id, v]) => { const q = PD?.questions.find(x => x.id === id); return q && q.status !== "resolved" && v.trim() && v.trim() !== (q.answer || "").trim(); });
+window.addEventListener("beforeunload", e => { if (document.body.classList.contains("portal") && pendingDrafts().length) { e.preventDefault(); e.returnValue = ""; } });
 function pQuestions(pb) {
   const kind = PTAB, txn = kind === "txn";
   const all = PD.questions.filter(q => q.kind === kind);
-  const cnt = st => all.filter(q => q.status === st).length;
-  if (PQ.view === "open" && !cnt("open") && all.length && !PQ.text) PQ.view = cnt("answered") ? "answered" : "resolved";
-  const shown = all.filter(q => q.status === PQ.view)
+  const open = all.filter(q => q.status === "open").length;
+  const shown = all.filter(q => PQ.show === "all" || q.status === "open")
     .filter(q => !PQ.text || [q.payee, q.description, q.amount, q.question, q.answer, q.account].join(" ").toLowerCase().includes(PQ.text))
-    .sort((a, b) => { const k = x => (txn ? x.date : x.sentAt || x.createdAt) || ""; return k(b).localeCompare(k(a)); });
-  [...PQ.checked].forEach(id => { if (!shown.some(q => q.id === id)) PQ.checked.delete(id); });
-  const amt = q => { const n = signed(q); return n === null ? "" : `<span class="qx-amt ${n < 0 ? "neg" : "pos"}">${n < 0 ? "−" : "+"}${money(Math.abs(n))}</span>`; };
-  const history = q => q.thread.length ? `<div class="qx-thread">${q.thread.map(m => `<div class="qx-msg ${m.fromClient ? "me" : ""}"><b>${esc(m.fromClient ? "You" : m.by || BRAND.firm)}</b> ${m.fileId ? `<a href="/api/files/${PD.clientId}/${m.fileId}" target="_blank">${ICON.file} ${esc(m.text)}</a>` : esc(m.text)}</div>`).join("")}</div>` : "";
-  const item = q => {
-    const open = q.status === "open";
-    return `<div class="qx ${open ? "" : "qx-done"}" data-q="${q.id}">
-      ${PQ.multi && open ? `<input type="checkbox" class="qx-ck" data-ck="${q.id}" ${PQ.checked.has(q.id) ? "checked" : ""}>` : ""}
-      <div class="qx-main">
-        ${txn ? `<div class="qx-top"><span class="qx-date">${longDate(q.date)}${q.account ? ` · ${esc(acctName(q.account))}` : ""}</span>${amt(q)}</div>
-          <div class="qx-desc">${esc([q.payee, q.description].filter(Boolean).join(" — "))}</div>
-          <div class="qx-q">${ICON.chat} ${esc(q.question)}</div>`
-        : `<div class="qx-top"><span class="qx-date">${longDate(q.sentAt || q.createdAt)}</span></div><div class="qx-desc">${esc(q.question)}</div>`}
-        ${history(q)}
-        ${open ? `<div class="qx-answer"><textarea rows="1" placeholder="Type your answer…" data-ans="${q.id}"></textarea>
-            <label class="qx-btn" title="Attach a receipt or file">${ICON.clip}<input type="file" hidden data-up="${q.id}" accept="image/*,application/pdf"></label>
-            <button class="qx-send" data-send="${q.id}" disabled>Send</button></div>`
-        : q.status === "answered" ? `<div class="qx-status">${ICON.check} Answered — we'll take it from here. <a href="#" data-more="${q.id}">Add more</a></div>`
-        : `<div class="qx-status faint">${ICON.check} Done</div>`}
-      </div></div>`;
-  };
-  pb.innerHTML = `
-    <div class="qx-bar">
-      <div class="qx-seg">${PVIEWS.map(([k, l]) => `<button data-v="${k}" class="${PQ.view === k ? "on" : ""}">${l}${cnt(k) ? ` <span>${cnt(k)}</span>` : ""}</button>`).join("")}</div>
+    .sort((a, b) => { const k = x => (txn ? x.date : x.sentAt || x.createdAt) || ""; return k(a).localeCompare(k(b)); });
+  const amt = q => { const n = signed(q); return n === null ? "" : `<span class="${n < 0 ? "neg" : "pos"}">${n < 0 ? "−" : ""}${money(Math.abs(n))}</span>`; };
+  const val = q => PQ.drafts[q.id] ?? q.answer ?? "";
+  const mark = q => { const d = PQ.drafts[q.id]; const changed = d !== undefined && d.trim() && d.trim() !== (q.answer || "").trim();
+    return changed ? `<span class="qs-mark unsaved" title="Not sent yet">●</span>` : q.status === "open" ? "" : `<span class="qs-mark ok" title="Sent">${ICON.check}</span>`; };
+  const thread = q => { const extra = q.thread.filter(m => !m.fromClient); return extra.length ? `<div class="qs-note">${extra.map(m => `<div><b>${esc(m.by || BRAND.firm)}:</b> ${m.fileId ? `<a href="/api/files/${PD.clientId}/${m.fileId}" target="_blank">${esc(m.text)}</a>` : esc(m.text)}</div>`).join("")}</div>` : ""; };
+  const files = q => (q.answerFiles || []).length ? `<span class="qs-files">${ICON.file}${q.answerFiles.length}</span>` : "";
+  const row = q => `<tr data-q="${q.id}" class="${q.status === "resolved" ? "qs-res" : ""}">
+      <td class="qs-date">${longDate(txn ? q.date : q.sentAt || q.createdAt)}</td>
+      ${txn ? `<td class="qs-desc"><div>${esc([q.payee, q.description].filter(Boolean).join(" — "))}</div>${q.account ? `<div class="qs-sub">${esc(acctName(q.account))}${q.question && !/^what is this for\??$/i.test(q.question.trim()) ? ` · ${esc(q.question)}` : ""}</div>` : ""}${thread(q)}</td>
+        <td class="qs-amt">${amt(q)}</td>`
+      : `<td class="qs-desc"><div>${esc(q.question)}</div>${thread(q)}</td>`}
+      <td class="qs-ans">${q.status === "resolved" ? `<div class="qs-ro">${esc(q.answer || "")}</div>`
+        : `<textarea rows="1" data-ans="${q.id}" placeholder="${txn ? "What is this for?" : "Your answer"}">${esc(val(q))}</textarea>`}</td>
+      <td class="qs-act">${mark(q)}${files(q)}${q.status !== "resolved" ? `<label class="qs-clip" title="Attach a receipt">${ICON.clip}<input type="file" hidden data-up="${q.id}" accept="image/*,application/pdf"></label>` : ""}</td></tr>`;
+  const sendBar = where => `<div class="qs-bar ${where}"><span class="qs-info" data-info></span><button class="qs-send" data-sendall>Send answers</button></div>`;
+  pb.innerHTML = !all.length ? `<div class="qx-empty">${ICON.check} No ${txn ? "transaction " : ""}questions right now.</div>` : `
+    <div class="qs-top">
+      <div class="qx-seg"><button data-show="all" class="${PQ.show === "all" ? "on" : ""}">All <span>${all.length}</span></button><button data-show="open" class="${PQ.show === "open" ? "on" : ""}">Needs an answer <span>${open}</span></button></div>
       <span class="grow"></span>
-      ${all.length > 5 ? `<div class="qx-search">${ICON.search}<input id="qf" placeholder="Search" value="${esc(PQ.text)}"></div>` : ""}
+      ${all.length > 8 ? `<div class="qx-search">${ICON.search}<input id="qf" placeholder="Search" value="${esc(PQ.text)}"></div>` : ""}
     </div>
-    ${PQ.view === "open" && cnt("open") > 1 ? `<div class="qx-multi">${PQ.multi
-      ? `<b>${PQ.checked.size || "None"} selected</b><input id="bulkt" placeholder="One answer for all selected (e.g. personal)"><button class="qx-send" id="bulkgo">Send to all</button><a href="#" id="bulkx">Cancel</a>`
-      : `<a href="#" id="multi">Same answer for several? Select them</a>`}</div>` : ""}
-    <div class="qx-list">${!all.length ? `<div class="qx-empty">${ICON.check} No ${txn ? "transaction" : ""} questions right now.</div>`
-      : shown.map(item).join("") || `<div class="qx-empty">${PQ.view === "open" ? `${ICON.check} You're all caught up. Thank you!` : "Nothing here yet."}</div>`}</div>`;
-  const redraw = () => pQuestions(pb);
-  $$("[data-v]", pb).forEach(b => b.onclick = () => { PQ.view = b.dataset.v; PQ.multi = false; PQ.checked.clear(); redraw(); });
-  $("#qf", pb) && ($("#qf", pb).oninput = e => { PQ.text = e.target.value.toLowerCase(); const pos = e.target.selectionStart; redraw(); const f = $("#qf", pb); f.focus(); f.setSelectionRange(pos, pos); });
-  $("#multi", pb) && ($("#multi", pb).onclick = e => { e.preventDefault(); PQ.multi = true; redraw(); });
-  $("#bulkx", pb) && ($("#bulkx", pb).onclick = e => { e.preventDefault(); PQ.multi = false; PQ.checked.clear(); redraw(); });
-  $$("[data-ck]", pb).forEach(cb => cb.onchange = () => { cb.checked ? PQ.checked.add(cb.dataset.ck) : PQ.checked.delete(cb.dataset.ck); const b = $(".qx-multi b", pb); if (b) b.textContent = `${PQ.checked.size || "None"} selected`; });
-  $("#bulkgo", pb) && ($("#bulkgo", pb).onclick = async () => {
-    const t = $("#bulkt", pb).value.trim(); if (!PQ.checked.size) return toast("Tick the questions first"); if (!t) return toast("Type an answer");
-    for (const qid of PQ.checked) await api("/portal/answer", { method: "POST", body: { clientId: PD.clientId, qid, answer: t } });
-    toast(`Answered ${plural(PQ.checked.size, "question")}. Thank you!`); PQ.multi = false; PQ.checked.clear(); portalPage();
-  });
-  $$("[data-more]", pb).forEach(a => a.onclick = e => {
-    e.preventDefault(); const box = a.closest(".qx-status"); const id = a.dataset.more;
-    box.outerHTML = `<div class="qx-answer"><textarea rows="1" placeholder="Add to your answer…" data-ans="${id}"></textarea><button class="qx-send" data-send="${id}" disabled>Send</button></div>`;
-    wire(); $(`[data-ans="${id}"]`, pb).focus();
-  });
-  const sendOne = async id => {
-    const ta = $(`[data-ans="${id}"]`, pb), btn = $(`[data-send="${id}"]`, pb), text = ta.value.trim();
-    if (!text) return;
-    btn.disabled = true; btn.textContent = "Sending…";
-    try {
-      await api("/portal/answer", { method: "POST", body: { clientId: PD.clientId, qid: id, answer: text } });
-      const q = PD.questions.find(x => x.id === id);
-      q.status = "answered"; q.answer = text; q.thread.push({ by: "You", text, at: new Date().toISOString(), fromClient: true });
-      const card = ta.closest(".qx"); card.classList.add("qx-sent");
-      setTimeout(() => { redraw(); drawTabsCount(); const nxt = $("[data-ans]", pb); if (nxt && !matchMedia("(max-width:760px)").matches) nxt.focus(); }, 450);
-      toast("Answer sent. Thank you!");
-    } catch { btn.disabled = false; btn.textContent = "Send"; }
+    <div class="qs-wrap"><table class="qs">
+      <thead><tr><th>Date</th><th>${txn ? "Bank description" : "Question"}</th>${txn ? `<th class="r">Amount</th>` : ""}<th>Your answer</th><th></th></tr></thead>
+      <tbody>${shown.map(row).join("") || `<tr><td colspan="5" class="qx-empty">${ICON.check} Everything is answered. Thank you!</td></tr>`}</tbody>
+    </table></div>
+    ${sendBar("bottom")}`;
+  if (!all.length) return;
+  const refreshBar = () => {
+    const n = pendingDrafts().filter(([id]) => all.some(q => q.id === id)).length;
+    const open = all.filter(q => q.status === "open").length;
+    $$("[data-sendall]", pb).forEach(b => { b.disabled = !n; b.textContent = n ? `Send ${plural(n, "answer")}` : "Send answers"; });
+    $$("[data-info]", pb).forEach(i => i.textContent = n ? "Your answers are saved here until you click Send." : open ? `${plural(open, "question")} still need an answer.` : "All answered. Thank you!");
   };
-  function wire() {
-    $$("[data-ans]", pb).forEach(ta => {
-      const btn = $(`[data-send="${ta.dataset.ans}"]`, pb);
-      ta.oninput = () => { btn.disabled = !ta.value.trim(); ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; };
-      ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !matchMedia("(max-width:760px)").matches) { e.preventDefault(); sendOne(ta.dataset.ans); } };
-      btn.onclick = () => sendOne(ta.dataset.ans);
-    });
-    $$("[data-up]", pb).forEach(inp => inp.onchange = async () => { if (await uploadFiles(inp.files, PD.clientId, "Receipts", inp.dataset.up)) { toast("File attached"); portalPage(); } });
-  }
-  wire();
+  const grow = ta => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 140) + "px"; };
+  requestAnimationFrame(() => $$("[data-ans]", pb).forEach(grow));
+  $$("[data-ans]", pb).forEach(ta => {
+    ta.oninput = () => { PQ.drafts[ta.dataset.ans] = ta.value; grow(ta); const tr = ta.closest("tr"); const q = all.find(x => x.id === ta.dataset.ans); $(".qs-act", tr).querySelector(".qs-mark")?.remove(); const m = document.createElement("span"); m.innerHTML = mark(q); if (m.firstChild) $(".qs-act", tr).prepend(m.firstChild); refreshBar(); };
+    ta.onkeydown = e => { // Enter moves to the next answer like a spreadsheet; Shift+Enter adds a new line
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const list = $$("[data-ans]", pb); const nx = list[list.indexOf(ta) + 1]; if (nx) nx.focus(); else $("[data-sendall]", pb)?.focus(); }
+    };
+  });
+  $$("[data-show]", pb).forEach(b => b.onclick = () => { PQ.show = b.dataset.show; pQuestions(pb); });
+  $("#qf", pb) && ($("#qf", pb).oninput = e => { PQ.text = e.target.value.toLowerCase(); const pos = e.target.selectionStart; pQuestions(pb); const f = $("#qf", pb); f.focus(); f.setSelectionRange(pos, pos); });
+  $$("[data-up]", pb).forEach(inp => inp.onchange = async () => { if (await uploadFiles(inp.files, PD.clientId, "Receipts", inp.dataset.up)) { toast("File attached"); portalPage(); } });
+  $$("[data-sendall]", pb).forEach(b => b.onclick = async () => {
+    const todo = pendingDrafts().filter(([id]) => all.some(q => q.id === id));
+    if (!todo.length) return;
+    b.disabled = true; b.textContent = "Sending…";
+    let ok = 0;
+    for (const [id, text] of todo) {
+      try {
+        await api("/portal/answer", { method: "POST", body: { clientId: PD.clientId, qid: id, answer: text.trim() } });
+        const q = PD.questions.find(x => x.id === id);
+        q.status = "answered"; q.answer = text.trim(); q.thread.push({ by: "You", text: text.trim(), at: new Date().toISOString(), fromClient: true });
+        delete PQ.drafts[id]; ok++;
+        const tr = $(`tr[data-q="${id}"]`, pb); const act = $(".qs-act", tr); act.querySelector(".qs-mark")?.remove(); const m = document.createElement("span"); m.innerHTML = mark(q); act.prepend(m.firstChild);
+        tr.classList.add("qs-flash"); setTimeout(() => tr.classList.remove("qs-flash"), 1200);
+      } catch {}
+    }
+    toast(ok === todo.length ? `${plural(ok, "answer")} sent. Thank you!` : `${ok} of ${todo.length} sent — try Send again for the rest`);
+    drawTabsCount(); refreshBar();
+  });
+  refreshBar();
 }
 function drawTabsCount() {
   const n = pCounts();
   $$(".ptabs [data-p]").forEach(a => { const k = a.dataset.p, c = k === "txn" ? n.txn : k === "other" ? n.other : k === "ask" ? n.replies : 0; const sp = $(".count", a); if (sp) { if (c) sp.textContent = c; else sp.remove(); } });
+  const seg = $(".qx-seg [data-show='open'] span"); if (seg) seg.textContent = PD.questions.filter(q => q.kind === PTAB && q.status === "open").length;
 }
 
 function pAsk(pb) {
