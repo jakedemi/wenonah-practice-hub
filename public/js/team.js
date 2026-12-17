@@ -463,7 +463,9 @@ function tabSettings(tab, d) {
     <div class="row mb"><div class="field" style="margin:0"><label>Client name</label><input id="nm" value="${esc(c.name)}" style="width:260px"></div>
       <label class="row small" style="margin-top:18px"><input type="checkbox" id="act" ${c.active !== false ? "checked" : ""}> Active (unchecked hides the client and blocks portal sign-in)</label></div>
     <div class="tbl-wrap"><table class="dt"><thead><tr><th>First name</th><th>Last name</th><th>Email</th><th>Last seen</th><th>Preview</th><th>Actions</th></tr></thead><tbody id="ctb"></tbody></table></div>
-    <div class="row mt"><button class="btn" id="addct">Add contact</button><button class="btn pri" id="savec">Save changes</button></div>`;
+    <div class="row mt"><button class="btn" id="addct">Add contact</button><button class="btn pri" id="savec">Save changes</button></div>
+    <div class="danger-zone"><div><b>Delete this client</b><div class="small muted">Permanently removes ${esc(c.name)} and all of its questions, files, reports and history. This can't be undone. To just hide them, uncheck Active instead.</div></div>
+      <button class="btn btn-del" id="delc">Delete client</button></div>`;
   const draw = () => $("#ctb", tab).innerHTML = contacts.map((x, i) => `<tr>
       <td><input data-i="${i}" data-f="first" value="${esc(x.first)}" style="width:100%"></td><td><input data-i="${i}" data-f="last" value="${esc(x.last)}" style="width:100%"></td>
       <td><input data-i="${i}" data-f="email" type="email" value="${esc(x.email)}" style="width:100%;min-width:200px"></td>
@@ -481,6 +483,13 @@ function tabSettings(tab, d) {
   $("#savec", tab).onclick = async () => {
     await api("/team/clients", { method: "POST", body: { id: c.id, name: $("#nm", tab).value.trim() || c.name, active: $("#act", tab).checked, contacts: contacts.filter(x => x.email) } });
     toast("Saved"); OV = null; clientPage(c.id, true);
+  };
+  $("#delc", tab).onclick = async () => {
+    const typed = await askText(`This permanently deletes ${c.name} and all of its questions, files, reports and history. Type DELETE to confirm.`);
+    if (typed === null || typed === undefined) return;
+    if (String(typed).trim().toUpperCase() !== "DELETE") return toast("Not deleted — you need to type DELETE");
+    await api(`/team/clients/${c.id}`, { method: "DELETE" });
+    OV = null; toast(`${c.name} deleted`); go("/team");
   };
 }
 

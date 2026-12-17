@@ -411,3 +411,6 @@ table.sheet input.due-set{font-weight:600}
   .qx-search{width:100%}.qx-search input{width:100%}
   .qx-answer textarea{font-size:16px}
 }
+
+.danger-zone{margin-top:32px;border:1px solid #f3c7c3;background:#fff8f7;border-radius:10px;padding:14px 16px;display:flex;gap:16px;align-items:center;justify-content:space-between;max-width:760px}
+.btn.btn-del{background:#B42318;color:#fff;border-color:#B42318}.btn.btn-del:hover{background:#912018}
