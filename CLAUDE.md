@@ -2,11 +2,12 @@
 
 ## The rule that matters most
 
-**Always work on a branch and open a pull request. Never push to `main`.**
+**By default, work on a branch and open a pull request. Push directly to `main` only when Jake explicitly gives permission for that change in the current conversation.**
 
 - Create a branch for each change (for example `claude/short-description`), commit there, push the branch, and open a pull request against `main`.
 - Pushing a branch deploys it to the preview site only. Merging into `main` deploys to the live portal at portal.wenonahbk.com.
-- Only Jake approves merges to `main`. Do not merge your own pull requests unless Jake tells you to.
+- Only Jake approves changes going live. Do not merge your own pull requests unless Jake tells you to.
+- Direct to `main`: when Jake says something like "go ahead and push it live" or "commit straight to main" for a specific change, you may commit that change directly to `main`. It deploys to the live portal within a few minutes. Keep it to the change he approved, say what you changed, and confirm the GitHub Actions production deploy succeeded. Permission covers that one change, not later ones.
 - Do not change the GitHub Actions workflows or `netlify.toml` unless Jake asks.
 
 ## What this is

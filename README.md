@@ -13,13 +13,13 @@ The original handoff notes from the rebuild are in [docs/HANDOFF.md](docs/HANDOF
 
 ## How changes flow
 
-1. **Branch.** Every change starts on a new branch, never directly on `main`.
+1. **Branch.** By default, every change starts on a new branch. (When Jake explicitly approves a specific change, Claude may commit it directly to `main`, which deploys it live right away.)
 2. **Preview.** Pushing the branch (and opening a pull request) makes GitHub Actions deploy it to the **preview** site. The preview URL is posted as a comment on the pull request.
 3. **Review.** Jake tries the change on the preview site and looks at the pull request.
 4. **Merge.** When Jake approves, the pull request is merged into `main`.
 5. **Live.** Merging to `main` makes GitHub Actions deploy `main` to **production** (portal.wenonahbk.com).
 
-Nothing reaches the live portal until a pull request is merged into `main`.
+Nothing reaches the live portal until it is on `main`, either through a merged pull request or a direct commit Jake approved.
 
 Deploys are done by the workflows in `.github/workflows/`. The preview site's settings are listed in [preview-site-settings.env](preview-site-settings.env) (no secret values in that file).
 
