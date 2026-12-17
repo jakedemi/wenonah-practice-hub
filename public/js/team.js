@@ -48,15 +48,18 @@ async function boardPage() {
   await loadOverview();
   renderBoard();
 }
-// "1 question from Jia · 3 questions from the client · 1 question from Jake"
+// "1 question from Jia · 9 client answers · 1 question from the client · 1 question from Jake"
 function questionSummary(c) {
   const open = OV.threads.filter(t => t.status === "open" && t.clientId === c.id);
   const by = {};
   open.forEach(t => { by[t.from] = (by[t.from] || 0) + 1; });
   const name = k => OV.team.find(t => t.key === k)?.name || (k === "claude" ? "Claude" : k);
   const parts = Object.entries(by).map(([k, n]) => `<a href="/team/client/${c.id}" data-go class="q-team" data-tab="notes">${plural(n, "question")} from ${esc(name(k))}</a>`);
-  const fromClient = c.counts.answered + c.counts.fromClient;
-  if (fromClient) parts.splice(1, 0, `<a href="/team/client/${c.id}" data-go class="q-client" data-tab="comm">${plural(fromClient, "question")} from the client</a>`);
+  const link = txt => `<a href="/team/client/${c.id}" data-go class="q-client" data-tab="comm">${txt}</a>`;
+  const client = [];
+  if (c.counts.answered) client.push(link(`${c.counts.answered} client answer${c.counts.answered === 1 ? "" : "s"}`));
+  if (c.counts.fromClient) client.push(link(`${plural(c.counts.fromClient, "question")} from the client`));
+  parts.splice(1, 0, ...client);
   return parts.join(`<span class="q-sep">·</span>`);
 }
 function renderBoard() {
