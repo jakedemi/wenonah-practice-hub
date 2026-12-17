@@ -27,7 +27,7 @@ function ask(msg, okLabel = "OK") {
 }
 function askText(msg, def = "") {
   return new Promise(res => modal(`<div class="field"><label>${esc(msg)}</label><input data-v value="${esc(def)}"></div><div class="row" style="justify-content:flex-end"><button class="btn" data-n>Cancel</button><button class="btn pri" data-y>OK</button></div>`,
-    (m, close) => { const i = $("[data-v]", m); i.focus(); const ok = () => { close(); res(i.value.trim() || null); }; $("[data-n]", m).onclick = () => { close(); res(null); }; $("[data-y]", m).onclick = ok; i.onkeydown = e => { if (e.key === "Enter") ok(); }; }));
+    (m, close) => { const i = $("[data-v]", m); i.focus(); const ok = () => { close(); res(i.value.trim()); }; $("[data-n]", m).onclick = () => { close(); res(null); }; $("[data-y]", m).onclick = ok; i.onkeydown = e => { if (e.key === "Enter") ok(); }; }));
 }
 function toast(msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 async function api(path, opts = {}) {

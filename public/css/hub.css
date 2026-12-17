@@ -454,3 +454,9 @@ tr.qs-flash td{background:#ecf7f0;transition:background .6s}
 }
 .danger-zone{margin-top:32px;border:1px solid #f3c7c3;background:#fff8f7;border-radius:10px;padding:14px 16px;display:flex;gap:16px;align-items:center;justify-content:space-between;max-width:760px}
 .btn.btn-del{background:#B42318;color:#fff;border-color:#B42318}.btn.btn-del:hover{background:#912018}
+
+table.sheet td.rv{padding:0 8px;white-space:nowrap}
+.rv-link{display:inline-flex;gap:4px;align-items:center;font-weight:600;color:#1E4D33;text-decoration:none;padding:2px 8px;border-radius:10px;background:#e8f3ec}
+.rv-link:hover{background:#d4eadc}
+.rv-x,.rv-add{border:0;background:transparent;color:#9ca3af;cursor:pointer;font-size:13px;padding:2px 6px;border-radius:6px}
+.rv-add{opacity:0}tr:hover .rv-add{opacity:1}.rv-x:hover,.rv-add:hover{background:#eef0ef;color:#374151}

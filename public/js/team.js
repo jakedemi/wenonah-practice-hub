@@ -37,8 +37,8 @@ function monthPicker(id = "monthSel") {
 function wireMonth(after) {
   $("#monthSel").onchange = async e => { MONTH = e.target.value; LS.setItem("hubMonth", MONTH); await loadOverview(); after(); };
 }
-const COLS = [["name", "Client"], ["status", "Status"], ["who", "Who"], ["due", "Due"], ["q", "Questions"], ["note", "Note"]];
-const COLW_DEF = { name: 230, status: 170, who: 110, due: 130, q: 330, note: 320 };
+const COLS = [["name", "Client"], ["status", "Status"], ["who", "Who"], ["due", "Due"], ["review", "Review"], ["q", "Questions"], ["note", "Note"]];
+const COLW_DEF = { name: 230, status: 170, who: 110, due: 130, review: 110, q: 300, note: 300 };
 let COLW = JSON.parse(LS.getItem("hubColW") || "{}");
 const colW = k => COLW[k] || COLW_DEF[k];
 let RZ_AT = 0;
@@ -69,7 +69,7 @@ function renderBoard() {
   else if (steps.includes(boardFilter)) rows = rows.filter(c => c.status === boardFilter);
   else if (boardFilter === "ready") rows = rows.filter(c => c.counts.answered + c.counts.fromClient > 0);
   const [sk, sd] = SORT; const dir = sd === "desc" ? -1 : 1;
-  const sval = c => sk === "status" ? steps.indexOf(c.status) : sk === "due" ? (c.due || "9999") : sk === "who" ? (team.find(t => t.key === c.assignee)?.name || "") : sk === "q" ? -(c.counts.answered + c.counts.fromClient + OV.threads.filter(t => t.status === "open" && t.clientId === c.id).length) : c.name.toLowerCase();
+  const sval = c => sk === "status" ? steps.indexOf(c.status) : sk === "due" ? (c.due || "9999") : sk === "who" ? (team.find(t => t.key === c.assignee)?.name || "") : sk === "review" ? (c.reviewUrl ? 0 : 1) : sk === "q" ? -(c.counts.answered + c.counts.fromClient + OV.threads.filter(t => t.status === "open" && t.clientId === c.id).length) : c.name.toLowerCase();
   rows = [...rows].sort((a, b) => { const x = sval(a), y = sval(b); return (x < y ? -1 : x > y ? 1 : a.name.localeCompare(b.name)) * dir; });
   const today = new Date().toISOString().slice(0, 10);
   const lastStep = steps[steps.length - 1];
@@ -98,10 +98,20 @@ function renderBoard() {
         <td><select data-k="status" class="pill-sel" style="background-color:${bg};color:${fg}">${steps.map(s => `<option ${s === c.status ? "selected" : ""}>${esc(s)}</option>`).join("")}${steps.includes(c.status) ? "" : `<option selected>${esc(c.status)}</option>`}</select></td>
         <td><select data-k="assignee">${team.map(t => `<option value="${t.key}" ${t.key === c.assignee ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></td>
         <td class="num"><input type="date" data-k="due" value="${esc(c.due)}" class="${late ? "late" : ""} ${c.dueAuto ? "" : "due-set"}" title="${c.dueAuto ? (c.dueDays ? `${c.dueDays} business days after month end` : "No due rule — set one on the client") : "Changed for this month only"}"></td>
+        <td class="rv">${c.reviewUrl ? `<a href="${esc(c.reviewUrl)}" target="_blank" rel="noopener" class="rv-link">${ICON.eye} Open</a><button class="rv-x" data-rvset="${c.id}" title="Change link">✎</button>` : `<button class="rv-add" data-rvset="${c.id}" title="Paste a close review link">+</button>`}</td>
         <td class="qs">${questionSummary(c)}</td>
         <td class="note"><input data-k="note" value="${esc(c.note)}" placeholder=""></td></tr>`; }).join("") || `<tr><td colspan="6"><div class="empty">${active.length ? "No clients match." : "No clients yet — add your first one."}</div></td></tr>`}
       </tbody></table></div>`;
   wireMonth(renderBoard);
+  $$("[data-rvset]").forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const c = OV.clients.find(x => x.id === b.dataset.rvset);
+    const url = await askText(`Close review link for ${c.name} (${OV.month}). Leave blank to remove it.`, c.reviewUrl || "");
+    if (url === null) return;
+    if (url && !/^https:\/\//.test(url)) return toast("Paste a link that starts with https://");
+    await api("/team/close", { method: "POST", body: { clientId: c.id, month: OV.month, reviewUrl: url || "" } });
+    await loadOverview(); renderBoard(); toast(url ? "Review link saved" : "Review link removed");
+  });
   $$("#bt th[data-sort]").forEach(th => th.onclick = e => {
     if (e.target.closest(".rz") || Date.now() - RZ_AT < 400) return;
     const k = th.dataset.sort; SORT = [k, SORT[0] === k && SORT[1] === "asc" ? "desc" : "asc"]; LS.setItem("hubSort", JSON.stringify(SORT)); renderBoard();
@@ -486,7 +496,7 @@ function tabSettings(tab, d) {
   };
   $("#delc", tab).onclick = async () => {
     const typed = await askText(`This permanently deletes ${c.name} and all of its questions, files, reports and history. Type DELETE to confirm.`);
-    if (typed === null || typed === undefined) return;
+    if (!typed) return;
     if (String(typed).trim().toUpperCase() !== "DELETE") return toast("Not deleted — you need to type DELETE");
     await api(`/team/clients/${c.id}`, { method: "DELETE" });
     OV = null; toast(`${c.name} deleted`); go("/team");
