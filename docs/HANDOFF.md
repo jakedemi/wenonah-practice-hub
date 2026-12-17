@@ -23,6 +23,8 @@ This is a complete, working rebuild of the firm portal (formerly "Practice Hub";
   - **Email history**: what was sent and when.
   - **Team notes**: Ask threads for this client.
   - **Preview portal**: opens the client's portal exactly as they see it.
+- **Board**: click a column header to sort (click again to reverse); drag the edge of a header to resize, double-click the edge to reset. Sort and widths are remembered per browser.
+- **Due dates**: each client has a due rule ("N business days after month end", set next to the date on the client page; default 10). Every month's due date fills in from it automatically, skipping weekends and major US holidays. Typing a different date changes that one month only (shown in bold).
 - **Reminders** (a tab on each client): on/off for that client, when the next one goes out, send now, the email with a live preview for that client, and that client's reminder history. The day and time (Eastern) for everyone is in Settings → Weekly reminders.
 - **Settings**: logo, close steps (name, color, and whether the status fills the whole row; "Sent to client" fills green by default), and email templates.
 - **Default close steps**: Waiting on statements → Documents saved → Claude in progress → Ready for Jake → Sent to client.
