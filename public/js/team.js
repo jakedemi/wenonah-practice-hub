@@ -252,11 +252,12 @@ function tabComm(tab, d) {
       <div class="tool">
         <input id="qf" placeholder="Filter ${QTAB === "txn" ? "transactions" : "questions"}…" value="${esc(filterText)}" style="width:210px">
         <button class="btn" id="addq">+ Add question</button>${QTAB === "txn" ? `<button class="btn" id="paste">Paste many</button>` : ""}
+        ${qs.some(q => q.status === "open") ? `<button class="btn" id="mailq" title="Email the client that questions are waiting in their portal">${ICON.mail} Email client about questions</button>` : ""}
         <span class="grow"></span>
         <div class="statusbox">${Object.entries(STATUS).map(([k, [l]]) => `<label><input type="checkbox" data-sf="${k}" ${QFILTER[k] ? "checked" : ""}> ${l} (${cnt(k)})</label>`).join("")}</div>
       </div>
       ${selQ.length ? `<div class="bulk"><b>${selQ.length} selected</b>
-        ${selQ.some(q => q.status === "draft") ? `<button class="btn sm pri" data-b="send">Send to client</button><label class="row small"><input type="checkbox" id="bn" checked> email “New questions”</label>` : ""}
+        ${selQ.some(q => q.status === "draft") ? `<button class="btn sm pri" data-b="send">Queue for client</button><label class="row small"><input type="checkbox" id="bn"> also email them now</label>` : ""}
         ${selQ.some(q => q.status === "answered" || q.status === "open") ? `<button class="btn sm" data-b="resolve">Mark resolved</button>` : ""}
         ${selQ.some(q => q.status === "open") ? `<button class="btn sm" data-b="unsend">Pull back (not sent)</button>` : ""}
         ${selQ.some(q => q.status === "resolved") ? `<button class="btn sm" data-b="reopen">Reopen</button>` : ""}
@@ -267,15 +268,16 @@ function tabComm(tab, d) {
       </tbody></table></div>`;
     wire(shown);
   };
-  const txnHead = () => `<thead><tr><th class="x"></th><th class="x"><input type="checkbox" id="all"></th><th>Date</th><th>Vendor/Payee</th><th>Description</th><th>Type</th><th>Account</th><th>Split</th><th class="num">Amount</th><th>Comments</th><th>Question</th><th>Files</th></tr></thead>`;
-  const otherHead = () => `<thead><tr><th class="x"></th><th class="x"><input type="checkbox" id="all"></th><th>Created</th><th>Question</th><th>Comments</th><th>Response</th><th>Files</th></tr></thead>`;
+  const txnHead = () => `<thead><tr><th class="x"></th><th class="x"><input type="checkbox" id="all"></th><th>Date</th><th>Vendor/Payee</th><th>Description</th><th>Type</th><th>Account</th><th>Split</th><th class="num">Amount</th><th>Comments</th><th>Question</th><th>Files</th><th></th></tr></thead>`;
+  const otherHead = () => `<thead><tr><th class="x"></th><th class="x"><input type="checkbox" id="all"></th><th>Created</th><th>Question</th><th>Comments</th><th>Response</th><th>Files</th><th></th></tr></thead>`;
+  const act = q => `<td class="qact">${q.status === "draft" ? `<button class="btn sm pri" data-send1="${q.id}" title="Put it in the client's portal. No email.">Queue</button>` : q.status === "answered" ? `<button class="btn sm" data-res1="${q.id}">Resolve</button>` : ""}</td>`;
   const pill = q => `<span class="pill ${STATUS[q.status][1]}">${q.status === "answered" || q.status === "resolved" ? ICON.check : ""}${STATUS[q.status][0]}</span>`;
   const comm = q => `<button class="ibtn" data-open="${q.id}" title="Comments">${ICON.chat}${q.comments?.length ? q.comments.length : ""}</button>`;
   const filesB = q => `<button class="ibtn" data-open="${q.id}">${ICON.file}${q.answerFiles?.length ? q.answerFiles.length : ""}</button>`;
   const qcell = q => `<div>${pill(q)}</div><div style="margin-top:3px">${q.answer ? esc(q.answer) : `<span class="faint">${esc(q.question)}</span>`}</div>`;
   const lead = q => `<td class="x"><button class="chev ${OPEN.has(q.id) ? "open" : ""}" data-open="${q.id}">${ICON.chev}</button></td><td class="x"><input type="checkbox" data-sel="${q.id}" ${SEL.has(q.id) ? "checked" : ""}></td>`;
-  const txnRow = q => `<tr class="q ${SEL.has(q.id) ? "sel" : ""}">${lead(q)}<td style="white-space:nowrap">${fdate(q.date)}</td><td>${esc(q.payee)}</td><td class="wrap">${esc(q.description)}</td><td>${esc(q.type)}</td><td>${esc(q.account)}</td><td>${esc(q.split)}</td><td class="num">${money(q.amount)}</td><td>${comm(q)}</td><td class="wrap">${qcell(q)}</td><td>${filesB(q)}</td></tr>`;
-  const otherRow = q => `<tr class="q ${SEL.has(q.id) ? "sel" : ""}">${lead(q)}<td style="white-space:nowrap">${fdate(q.createdAt)}</td><td class="wrap" style="max-width:420px">${esc(q.question)}</td><td>${comm(q)}</td><td class="wrap"><div>${pill(q)}</div>${q.answer ? `<div style="margin-top:3px">${esc(q.answer)}</div>` : ""}</td><td>${filesB(q)}</td></tr>`;
+  const txnRow = q => `<tr class="q ${SEL.has(q.id) ? "sel" : ""}">${lead(q)}<td style="white-space:nowrap">${fdate(q.date)}</td><td>${esc(q.payee)}</td><td class="wrap">${esc(q.description)}</td><td>${esc(q.type)}</td><td>${esc(q.account)}</td><td>${esc(q.split)}</td><td class="num">${money(q.amount)}</td><td>${comm(q)}</td><td class="wrap">${qcell(q)}</td><td>${filesB(q)}</td>${act(q)}</tr>`;
+  const otherRow = q => `<tr class="q ${SEL.has(q.id) ? "sel" : ""}">${lead(q)}<td style="white-space:nowrap">${fdate(q.createdAt)}</td><td class="wrap" style="max-width:420px">${esc(q.question)}</td><td>${comm(q)}</td><td class="wrap"><div>${pill(q)}</div>${q.answer ? `<div style="margin-top:3px">${esc(q.answer)}</div>` : ""}</td><td>${filesB(q)}</td>${act(q)}</tr>`;
   const wire = shown => {
     $("#qf", body).oninput = e => { filterText = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); const f = $("#qf", body); f.focus(); f.setSelectionRange(pos, pos); };
     $$("[data-sf]", body).forEach(cb => cb.onchange = () => { QFILTER[cb.dataset.sf] = cb.checked; LS.setItem("qfilter", JSON.stringify(QFILTER)); draw(); });
@@ -290,6 +292,20 @@ function tabComm(tab, d) {
       const r = await api("/team/questions/bulk", { method: "POST", body: { clientId: c.id, ids: [...SEL], action, notify: $("#bn", body)?.checked } });
       toast(`${r.changed} updated` + (r.mailed ? ` · emailed ${plural(r.mailed.filter(x => x.sent).length, "contact")}` + (r.mailed.some(x => !x.sent) ? " (email not connected — logged only)" : "") : ""));
       SEL.clear(); clientPage(c.id, true);
+    });
+    $$("[data-send1],[data-res1]", body).forEach(b => b.onclick = async () => {
+      const send = !!b.dataset.send1, id = b.dataset.send1 || b.dataset.res1;
+      b.disabled = true;
+      await api("/team/questions/bulk", { method: "POST", body: { clientId: c.id, ids: [id], action: send ? "send" : "resolve", notify: false } });
+      toast(send ? "Queued in the client's portal (no email sent)" : "Resolved");
+      clientPage(c.id, true);
+    });
+    $("#mailq", body) && ($("#mailq", body).onclick = async () => {
+      if (!c.contacts.length) return toast("Add a contact under Portal settings first");
+      const n = qs.filter(q => q.status === "open").length;
+      if (!(await ask(`Email ${c.contacts.map(x => x.email).join(", ")} that ${plural(n, "question")} ${n === 1 ? "is" : "are"} waiting in their portal?`))) return;
+      const r = await api("/team/email", { method: "POST", body: { clientId: c.id, key: "new_questions" } }).catch(() => null);
+      if (r) toast("Email sent");
     });
     $("#addq", body).onclick = () => addQuestionModal(c, QTAB);
     $("#paste", body) && ($("#paste", body).onclick = () => pasteModal(c));
@@ -342,18 +358,17 @@ function addQuestionModal(c, kind) {
       <div class="row" style="flex-wrap:nowrap"><div class="field" style="flex:1"><label>Account</label><input id="qac" placeholder="1100 - Checking (4040)"></div><div class="field" style="flex:1"><label>Split</label><input id="qs" placeholder="9999 - Uncategorized Expense"></div></div>
       <div class="field"><label>Question</label><input id="qq" value="What is this for?"></div>`
     : `<div class="field"><label>Question</label><textarea id="qq" rows="4" placeholder="e.g. Did you buy or sell any equipment this year?"></textarea></div>`}
-    <label class="row small mb"><input type="checkbox" id="snd"> Send to client now (otherwise it waits as “Not sent”)</label>
-    <label class="row small mb" style="margin-left:22px"><input type="checkbox" id="ntf" checked> …and email them</label>
-    <div class="row" style="justify-content:flex-end"><button class="btn" data-x>Cancel</button><button class="btn pri" data-s>Add</button></div>`,
+    <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-s="draft">Save as not sent</button><button class="btn pri" data-s="send">Queue for client</button></div>`,
     (m, close) => {
       $("[data-x]", m).onclick = close;
-      $("[data-s]", m).onclick = async () => {
+      $$("[data-s]", m).forEach(btn => btn.onclick = async () => {
+        const send = btn.dataset.s === "send";
         const v = s => $(s, m)?.value.trim() || "";
         const item = txn ? { kind: "txn", date: v("#qd"), amount: v("#qa").replace(/[$,]/g, ""), payee: v("#qp"), type: v("#qt"), description: v("#qde"), account: v("#qac"), split: v("#qs"), question: v("#qq") } : { kind: "other", question: v("#qq") };
         if (txn ? !item.description && !item.amount : !item.question) return toast("Fill in the question");
-        const r = await api("/team/questions", { method: "POST", body: { clientId: c.id, items: [item], send: $("#snd", m).checked, notify: $("#ntf", m).checked } });
-        toast(`Added${r.mailed ? " · emailed" : ""}`); close(); clientPage(c.id, true);
-      };
+        await api("/team/questions", { method: "POST", body: { clientId: c.id, items: [item], send, notify: false } });
+        toast(send ? "Queued in the client's portal (no email sent)" : "Saved as not sent"); close(); clientPage(c.id, true);
+      });
     });
 }
 function pasteModal(c) {
