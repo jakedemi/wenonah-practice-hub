@@ -87,92 +87,96 @@ async function pFinancials(pb) {
   $$("[data-rep]", pb).forEach(el => el.onclick = () => { PREPORT = el.dataset.rep; drawPortal(); });
 }
 
-// ----- Transaction / Non-transaction questions: Double-style list + conversation -----
-const PQ = { filter: { open: true, answered: false, resolved: false }, text: "", sel: null, checked: new Set(), asc: false, mobileThread: false };
-const longDate = d => { if (!d) return ""; const x = new Date(d.length === 10 ? d + "T12:00" : d); return isNaN(x) ? esc(d) : x.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }); };
+// ----- Transaction / Non-transaction questions: one simple list, answer right on each question -----
+const PQ = { view: "open", text: "", multi: false, checked: new Set() };
+const longDate = d => { if (!d) return ""; const x = new Date(d.length === 10 ? d + "T12:00" : d); return isNaN(x) ? esc(d) : x.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); };
 const acctName = a => String(a || "").replace(/^\s*\d+\s*-\s*/, "");
 const signed = q => { const n = toNum(q.amount); if (n === null) return null; return /deposit|credit|refund/i.test(q.type || "") ? Math.abs(n) : -Math.abs(n); };
-const PSTAT = { open: ["Needs your input", "warn"], answered: ["Answered", "ok"], resolved: ["Resolved", ""] };
+const PVIEWS = [["open", "Needs your answer"], ["answered", "Answered"], ["resolved", "Done"]];
 function pQuestions(pb) {
   const kind = PTAB, txn = kind === "txn";
   const all = PD.questions.filter(q => q.kind === kind);
   const cnt = st => all.filter(q => q.status === st).length;
-  const shown = all.filter(q => PQ.filter[q.status])
+  if (PQ.view === "open" && !cnt("open") && all.length && !PQ.text) PQ.view = cnt("answered") ? "answered" : "resolved";
+  const shown = all.filter(q => q.status === PQ.view)
     .filter(q => !PQ.text || [q.payee, q.description, q.amount, q.question, q.answer, q.account].join(" ").toLowerCase().includes(PQ.text))
-    .sort((a, b) => { const k = x => (txn ? x.date : x.sentAt || x.createdAt) || ""; return PQ.asc ? k(a).localeCompare(k(b)) : k(b).localeCompare(k(a)); });
-  if (!shown.some(q => q.id === PQ.sel)) PQ.sel = shown[0]?.id || null;
-  [...PQ.checked].forEach(id => { if (!shown.some(q => q.id === id && q.status !== "resolved")) PQ.checked.delete(id); });
-  const sel = all.find(q => q.id === PQ.sel);
-  const mobile = matchMedia("(max-width:760px)").matches;
-  const lastFrom = q => { const t = q.thread.slice(-1)[0]; return t ? (t.fromClient ? "You" : t.by || BRAND.firm) + ": " + t.text : BRAND.firm; };
-  const card = q => txn ? `<div class="tcard"><div class="thumb">${q.answerFiles?.length ? `${ICON.file}<span>${q.answerFiles.length} file${q.answerFiles.length > 1 ? "s" : ""}</span>` : `${ICON.file}<span>No file</span>`}</div>
-      <div class="tinfo"><div class="spread" style="gap:0 8px"><span class="tdate">${longDate(q.date)}</span><span class="tamt ${signed(q) < 0 ? "neg" : "pos"}">${signed(q) === null ? "" : (signed(q) < 0 ? "-" : "+") + money(Math.abs(signed(q)))}</span></div>
-      <div class="tdesc">${esc([q.payee, q.description].filter(Boolean).join(" - "))}</div>${q.account ? `<div class="tdesc">From: ${esc(acctName(q.account))}</div>` : ""}</div></div>`
-    : `<div class="tcard"><div class="tinfo"><div class="tdate">${fdate(q.sentAt || q.createdAt)}</div></div></div>`;
-  const row = q => `<div class="qrow ${q.id === PQ.sel ? "on" : ""}" data-q="${q.id}">
-      <input type="checkbox" data-ck="${q.id}" ${PQ.checked.has(q.id) ? "checked" : ""} ${q.status === "resolved" ? "disabled" : ""}>
-      ${txn ? card(q) : ""}
-      <div class="qmid"><span class="pill ${PSTAT[q.status][1]}">${PSTAT[q.status][0]}</span><div class="qq">${esc(q.question)}</div><div class="qlast">${esc(lastFrom(q))}</div></div>
-      <div class="qend">${q.answerFiles?.length ? `<span class="ibtn">${ICON.file}${q.answerFiles.length}</span>` : `<span class="ibtn">${ICON.file}</span>`}<span class="faint">${ICON.chev}</span></div></div>`;
-  const thread = q => {
-    const msgs = [{ by: BRAND.firm, text: q.question, at: q.sentAt || q.createdAt, fromClient: false }, ...q.thread];
-    return `${txn ? `<div class="tcard big">${card(q).replace(/^<div class="tcard">|<\/div>$/g, "")}</div>` : `<div class="tcard big"><div class="tinfo"><b>${esc(q.question)}</b></div></div>`}
-      <div class="msgs">${msgs.map(m => `<div class="pmsg ${m.fromClient ? "me" : ""}"><div><b>${esc(m.fromClient ? (m.by || "You") : m.by || BRAND.firm)}</b> <span class="faint">• ${fdate(m.at)}</span></div>
-        <div style="white-space:pre-wrap">${m.fileId ? `<a href="/api/files/${PD.clientId}/${m.fileId}" target="_blank">${ICON.file} ${esc(m.text)}</a>` : esc(m.text)}</div></div>`).join("")}</div>
-      ${q.status === "resolved" ? `<div class="small faint" style="padding:12px 14px">This question is resolved. Need to change something? Use Questions for Us.</div>` : `
-      <div class="composer"><textarea id="ans" rows="2" placeholder="Answer here..."></textarea>
-        <div class="row" style="justify-content:flex-end;margin-top:8px"><label class="btn">${ICON.up} Upload<input type="file" hidden id="upq" accept="image/*,application/pdf"></label><button class="btn pri" id="send" disabled>${ICON.chev} Answer</button></div></div>`}`;
+    .sort((a, b) => { const k = x => (txn ? x.date : x.sentAt || x.createdAt) || ""; return k(b).localeCompare(k(a)); });
+  [...PQ.checked].forEach(id => { if (!shown.some(q => q.id === id)) PQ.checked.delete(id); });
+  const amt = q => { const n = signed(q); return n === null ? "" : `<span class="qx-amt ${n < 0 ? "neg" : "pos"}">${n < 0 ? "−" : "+"}${money(Math.abs(n))}</span>`; };
+  const history = q => q.thread.length ? `<div class="qx-thread">${q.thread.map(m => `<div class="qx-msg ${m.fromClient ? "me" : ""}"><b>${esc(m.fromClient ? "You" : m.by || BRAND.firm)}</b> ${m.fileId ? `<a href="/api/files/${PD.clientId}/${m.fileId}" target="_blank">${ICON.file} ${esc(m.text)}</a>` : esc(m.text)}</div>`).join("")}</div>` : "";
+  const item = q => {
+    const open = q.status === "open";
+    return `<div class="qx ${open ? "" : "qx-done"}" data-q="${q.id}">
+      ${PQ.multi && open ? `<input type="checkbox" class="qx-ck" data-ck="${q.id}" ${PQ.checked.has(q.id) ? "checked" : ""}>` : ""}
+      <div class="qx-main">
+        ${txn ? `<div class="qx-top"><span class="qx-date">${longDate(q.date)}${q.account ? ` · ${esc(acctName(q.account))}` : ""}</span>${amt(q)}</div>
+          <div class="qx-desc">${esc([q.payee, q.description].filter(Boolean).join(" — "))}</div>
+          <div class="qx-q">${ICON.chat} ${esc(q.question)}</div>`
+        : `<div class="qx-top"><span class="qx-date">${longDate(q.sentAt || q.createdAt)}</span></div><div class="qx-desc">${esc(q.question)}</div>`}
+        ${history(q)}
+        ${open ? `<div class="qx-answer"><textarea rows="1" placeholder="Type your answer…" data-ans="${q.id}"></textarea>
+            <label class="qx-btn" title="Attach a receipt or file">${ICON.clip}<input type="file" hidden data-up="${q.id}" accept="image/*,application/pdf"></label>
+            <button class="qx-send" data-send="${q.id}" disabled>Send</button></div>`
+        : q.status === "answered" ? `<div class="qx-status">${ICON.check} Answered — we'll take it from here. <a href="#" data-more="${q.id}">Add more</a></div>`
+        : `<div class="qx-status faint">${ICON.check} Done</div>`}
+      </div></div>`;
   };
   pb.innerHTML = `
-    <div class="tool" style="margin-bottom:12px">
-      <input id="qf" placeholder="Filter questions..." value="${esc(PQ.text)}" style="width:220px"><button class="btn" id="rf">Refresh</button>
+    <div class="qx-bar">
+      <div class="qx-seg">${PVIEWS.map(([k, l]) => `<button data-v="${k}" class="${PQ.view === k ? "on" : ""}">${l}${cnt(k) ? ` <span>${cnt(k)}</span>` : ""}</button>`).join("")}</div>
       <span class="grow"></span>
-      <div class="statusbox">${Object.entries(PSTAT).map(([k, [l]]) => `<label><input type="checkbox" data-sf="${k}" ${PQ.filter[k] ? "checked" : ""}> ${l} (${cnt(k)})</label>`).join("")}</div>
+      ${all.length > 5 ? `<div class="qx-search">${ICON.search}<input id="qf" placeholder="Search" value="${esc(PQ.text)}"></div>` : ""}
     </div>
-    ${PQ.checked.size > 1 ? `<div class="bulk"><b>${PQ.checked.size} selected</b><input id="bulkt" placeholder="One answer for all selected (e.g. personal)" style="flex:1;min-width:180px"><button class="btn sm pri" id="bulkgo">Answer all</button><button class="btn sm ghost" id="bulkx">Clear</button></div>` : ""}
-    ${!all.length ? `<div class="empty">No ${txn ? "transaction" : "non-transaction"} questions right now.</div>` : `
-    <div class="qwrap ${mobile && PQ.mobileThread ? "show-thread" : ""}">
-      <div class="qlist">
-        <div class="qhead"><input type="checkbox" id="ckall"><b>${txn ? "Transaction questions" : "Questions"}</b><span class="grow"></span><button class="chev" id="sort" title="Sort by date" style="transform:rotate(${PQ.asc ? -90 : 90}deg)">${ICON.chev}</button></div>
-        ${shown.map(row).join("") || `<div class="empty">Nothing here. ${PQ.filter.open ? "" : "Tick “Needs your input” to see open questions."}</div>`}
-      </div>
-      <div class="qthread"><div class="qhead">${mobile ? `<a href="#" id="back">← Back</a>` : `<b>Messages</b>`}</div>${sel ? thread(sel) : `<div class="empty">Select a question.</div>`}</div>
-    </div>`}`;
+    ${PQ.view === "open" && cnt("open") > 1 ? `<div class="qx-multi">${PQ.multi
+      ? `<b>${PQ.checked.size || "None"} selected</b><input id="bulkt" placeholder="One answer for all selected (e.g. personal)"><button class="qx-send" id="bulkgo">Send to all</button><a href="#" id="bulkx">Cancel</a>`
+      : `<a href="#" id="multi">Same answer for several? Select them</a>`}</div>` : ""}
+    <div class="qx-list">${!all.length ? `<div class="qx-empty">${ICON.check} No ${txn ? "transaction" : ""} questions right now.</div>`
+      : shown.map(item).join("") || `<div class="qx-empty">${PQ.view === "open" ? `${ICON.check} You're all caught up. Thank you!` : "Nothing here yet."}</div>`}</div>`;
   const redraw = () => pQuestions(pb);
-  $("#qf", pb).oninput = e => { PQ.text = e.target.value.toLowerCase(); const pos = e.target.selectionStart; redraw(); const f = $("#qf", pb); f.focus(); f.setSelectionRange(pos, pos); };
-  $("#rf", pb).onclick = () => portalPage();
-  $$("[data-sf]", pb).forEach(cb => cb.onchange = () => { PQ.filter[cb.dataset.sf] = cb.checked; redraw(); });
-  $$(".qrow", pb).forEach(r => r.onclick = e => { if (e.target.closest("input")) return; PQ.sel = r.dataset.q; PQ.mobileThread = true; redraw(); if (mobile) window.scrollTo(0, 0); });
-  $$("[data-ck]", pb).forEach(cb => cb.onchange = () => { cb.checked ? PQ.checked.add(cb.dataset.ck) : PQ.checked.delete(cb.dataset.ck); redraw(); });
-  const open = shown.filter(q => q.status !== "resolved");
-  if ($("#ckall", pb)) { $("#ckall", pb).checked = open.length && open.every(q => PQ.checked.has(q.id)); $("#ckall", pb).onchange = e => { open.forEach(q => e.target.checked ? PQ.checked.add(q.id) : PQ.checked.delete(q.id)); redraw(); }; }
-  $("#sort", pb) && ($("#sort", pb).onclick = () => { PQ.asc = !PQ.asc; redraw(); });
-  $("#back", pb) && ($("#back", pb).onclick = e => { e.preventDefault(); PQ.mobileThread = false; redraw(); });
-  $("#bulkx", pb) && ($("#bulkx", pb).onclick = () => { PQ.checked.clear(); redraw(); });
+  $$("[data-v]", pb).forEach(b => b.onclick = () => { PQ.view = b.dataset.v; PQ.multi = false; PQ.checked.clear(); redraw(); });
+  $("#qf", pb) && ($("#qf", pb).oninput = e => { PQ.text = e.target.value.toLowerCase(); const pos = e.target.selectionStart; redraw(); const f = $("#qf", pb); f.focus(); f.setSelectionRange(pos, pos); });
+  $("#multi", pb) && ($("#multi", pb).onclick = e => { e.preventDefault(); PQ.multi = true; redraw(); });
+  $("#bulkx", pb) && ($("#bulkx", pb).onclick = e => { e.preventDefault(); PQ.multi = false; PQ.checked.clear(); redraw(); });
+  $$("[data-ck]", pb).forEach(cb => cb.onchange = () => { cb.checked ? PQ.checked.add(cb.dataset.ck) : PQ.checked.delete(cb.dataset.ck); const b = $(".qx-multi b", pb); if (b) b.textContent = `${PQ.checked.size || "None"} selected`; });
   $("#bulkgo", pb) && ($("#bulkgo", pb).onclick = async () => {
-    const t = $("#bulkt", pb).value.trim(); if (!t) return toast("Type an answer");
+    const t = $("#bulkt", pb).value.trim(); if (!PQ.checked.size) return toast("Tick the questions first"); if (!t) return toast("Type an answer");
     for (const qid of PQ.checked) await api("/portal/answer", { method: "POST", body: { clientId: PD.clientId, qid, answer: t } });
-    toast(`Answered ${plural(PQ.checked.size, "question")} — thank you!`); PQ.checked.clear(); portalPage();
+    toast(`Answered ${plural(PQ.checked.size, "question")}. Thank you!`); PQ.multi = false; PQ.checked.clear(); portalPage();
   });
-  if (sel && $("#ans", pb)) {
-    const ta = $("#ans", pb), btn = $("#send", pb);
-    ta.oninput = () => btn.disabled = !ta.value.trim();
-    const send = async () => {
-      if (!ta.value.trim()) return;
-      btn.disabled = true;
-      try {
-        await api("/portal/answer", { method: "POST", body: { clientId: PD.clientId, qid: sel.id, answer: ta.value.trim() } });
-        // move to the next question that still needs input
-        const next = shown.find(q => q.status === "open" && q.id !== sel.id);
-        toast("Answer sent"); if (next) PQ.sel = next.id; else PQ.mobileThread = false;
-        portalPage();
-      } catch { btn.disabled = false; }
-    };
-    btn.onclick = send;
-    ta.onkeydown = e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); };
-    $("#upq", pb).onchange = async e => { if (await uploadFiles(e.target.files, PD.clientId, "Receipts", sel.id)) portalPage(); };
+  $$("[data-more]", pb).forEach(a => a.onclick = e => {
+    e.preventDefault(); const box = a.closest(".qx-status"); const id = a.dataset.more;
+    box.outerHTML = `<div class="qx-answer"><textarea rows="1" placeholder="Add to your answer…" data-ans="${id}"></textarea><button class="qx-send" data-send="${id}" disabled>Send</button></div>`;
+    wire(); $(`[data-ans="${id}"]`, pb).focus();
+  });
+  const sendOne = async id => {
+    const ta = $(`[data-ans="${id}"]`, pb), btn = $(`[data-send="${id}"]`, pb), text = ta.value.trim();
+    if (!text) return;
+    btn.disabled = true; btn.textContent = "Sending…";
+    try {
+      await api("/portal/answer", { method: "POST", body: { clientId: PD.clientId, qid: id, answer: text } });
+      const q = PD.questions.find(x => x.id === id);
+      q.status = "answered"; q.answer = text; q.thread.push({ by: "You", text, at: new Date().toISOString(), fromClient: true });
+      const card = ta.closest(".qx"); card.classList.add("qx-sent");
+      setTimeout(() => { redraw(); drawTabsCount(); const nxt = $("[data-ans]", pb); if (nxt && !matchMedia("(max-width:760px)").matches) nxt.focus(); }, 450);
+      toast("Answer sent. Thank you!");
+    } catch { btn.disabled = false; btn.textContent = "Send"; }
+  };
+  function wire() {
+    $$("[data-ans]", pb).forEach(ta => {
+      const btn = $(`[data-send="${ta.dataset.ans}"]`, pb);
+      ta.oninput = () => { btn.disabled = !ta.value.trim(); ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; };
+      ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !matchMedia("(max-width:760px)").matches) { e.preventDefault(); sendOne(ta.dataset.ans); } };
+      btn.onclick = () => sendOne(ta.dataset.ans);
+    });
+    $$("[data-up]", pb).forEach(inp => inp.onchange = async () => { if (await uploadFiles(inp.files, PD.clientId, "Receipts", inp.dataset.up)) { toast("File attached"); portalPage(); } });
   }
+  wire();
 }
+function drawTabsCount() {
+  const n = pCounts();
+  $$(".ptabs [data-p]").forEach(a => { const k = a.dataset.p, c = k === "txn" ? n.txn : k === "other" ? n.other : k === "ask" ? n.replies : 0; const sp = $(".count", a); if (sp) { if (c) sp.textContent = c; else sp.remove(); } });
+}
+
 function pAsk(pb) {
   const list = PD.questions.filter(q => q.kind === "client").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   pb.innerHTML = `<div class="box" style="margin-top:0"><div class="ttl">${ICON.chat} Ask us a question</div>
