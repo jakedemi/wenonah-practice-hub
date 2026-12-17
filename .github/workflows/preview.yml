@@ -27,7 +27,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - run: npm ci
@@ -38,10 +38,10 @@ jobs:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ vars.PREVIEW_SITE_ID }}
         run: |
-          npx --yes netlify-cli@27 deploy --dir=public --functions=netlify/functions --site="$NETLIFY_SITE_ID" \
+          npx --yes netlify-cli@27 deploy --prod --dir=public --functions=netlify/functions --site="$NETLIFY_SITE_ID" \
             --message="Preview: ${{ github.ref_name }} @ ${{ github.sha }}" --json > deploy.json
           cat deploy.json
-          echo "url=$(node -e "const d=require('./deploy.json');console.log(d.ssl_url||d.url)")" >> "$GITHUB_OUTPUT"
+          echo "url=$(node -e "const d=require('./deploy.json');console.log(d.deploy_url)")" >> "$GITHUB_OUTPUT"
           echo "deploy_id=$(node -e "console.log(require('./deploy.json').deploy_id)")" >> "$GITHUB_OUTPUT"
 
       - name: Comment preview URL on the pull request
@@ -53,7 +53,7 @@ jobs:
           BODY="$MARKER
           Preview deployed to the test site: ${{ steps.deploy.outputs.url }}
 
-          Commit: `${{ github.event.pull_request.head.sha }}`. Production (portal.wenonahbk.com) is not changed by this deploy."
+          Commit: ${{ github.event.pull_request.head.sha }}. Production (portal.wenonahbk.com) is not changed by this deploy."
           NUM=${{ github.event.pull_request.number }}
           ID=$(gh api "repos/${{ github.repository }}/issues/$NUM/comments" --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id" | head -1)
           if [ -n "$ID" ]; then
