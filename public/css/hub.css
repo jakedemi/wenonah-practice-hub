@@ -294,6 +294,15 @@ table.det tfoot td{font-weight:600;border-top:1px solid #1f2328;border-bottom:0}
   table.fin{font-size:10.5px}
   table.fin th:first-child,table.fin td:first-child{position:static}
   .rep-scroll{border:0;overflow:visible}
+  .pr-page{position:relative;min-height:170mm}
+  .pr-foot{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;font-size:9px;color:#888;border-top:1px solid #ddd;padding-top:4px}
+  table.toc{width:70%;margin:30px auto 0;border-collapse:collapse;font-size:13px}
+  table.toc td{padding:9px 4px;vertical-align:bottom}
+  table.toc td.no{width:28px;color:#666}
+  table.toc td.nm a{color:#111;text-decoration:none;font-weight:600}
+  table.toc td.nm .sub{font-size:11px;color:#777;font-weight:400}
+  table.toc td.dots{border-bottom:1px dotted #bbb;width:40%}
+  table.toc td.pg{width:40px;text-align:right;font-weight:600}
 }
 
 .mobile-only{display:none}
