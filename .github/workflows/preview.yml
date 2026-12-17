@@ -1,0 +1,63 @@
+name: Preview deploy
+
+# Any push to a branch other than main, and any pull request, deploys to the
+# preview (test) site only. Production is never touched by this workflow.
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Deploy to preview site
+        id: deploy
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ vars.PREVIEW_SITE_ID }}
+        run: |
+          npx --yes netlify-cli@27 deploy --dir=public --functions=netlify/functions --site="$NETLIFY_SITE_ID" \
+            --message="Preview: ${{ github.ref_name }} @ ${{ github.sha }}" --json > deploy.json
+          cat deploy.json
+          echo "url=$(node -e "const d=require('./deploy.json');console.log(d.ssl_url||d.url)")" >> "$GITHUB_OUTPUT"
+          echo "deploy_id=$(node -e "console.log(require('./deploy.json').deploy_id)")" >> "$GITHUB_OUTPUT"
+
+      - name: Comment preview URL on the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          MARKER="<!-- preview-deploy -->"
+          BODY="$MARKER
+          Preview deployed to the test site: ${{ steps.deploy.outputs.url }}
+
+          Commit: `${{ github.event.pull_request.head.sha }}`. Production (portal.wenonahbk.com) is not changed by this deploy."
+          NUM=${{ github.event.pull_request.number }}
+          ID=$(gh api "repos/${{ github.repository }}/issues/$NUM/comments" --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id" | head -1)
+          if [ -n "$ID" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$ID" -f body="$BODY" >/dev/null
+          else
+            gh api -X POST "repos/${{ github.repository }}/issues/$NUM/comments" -f body="$BODY" >/dev/null
+          fi

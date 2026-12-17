@@ -1,0 +1,17 @@
+node_modules
+.localdata
+.netlify
+
+# secrets and local env files: never commit
+.env
+.env.*
+*.env
+secrets/
+*.pem
+*.key
+*.zip
+
+# exception: preview site settings, contains no secret values
+!preview-site-settings.env
+
+.DS_Store
