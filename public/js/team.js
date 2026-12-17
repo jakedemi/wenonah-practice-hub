@@ -37,6 +37,12 @@ function monthPicker(id = "monthSel") {
 function wireMonth(after) {
   $("#monthSel").onchange = async e => { MONTH = e.target.value; LS.setItem("hubMonth", MONTH); await loadOverview(); after(); };
 }
+const COLS = [["name", "Client"], ["status", "Status"], ["who", "Who"], ["due", "Due"], ["q", "Questions"], ["note", "Note"]];
+const COLW_DEF = { name: 230, status: 170, who: 110, due: 130, q: 330, note: 320 };
+let COLW = JSON.parse(LS.getItem("hubColW") || "{}");
+const colW = k => COLW[k] || COLW_DEF[k];
+let RZ_AT = 0;
+let SORT = JSON.parse(LS.getItem("hubSort") || '["name","asc"]');
 async function boardPage() {
   teamShell("board", `<div class="empty">Loading…</div>`);
   await loadOverview();
@@ -62,8 +68,9 @@ function renderBoard() {
   else if (team.some(t => t.key === boardFilter)) rows = rows.filter(c => c.assignee === boardFilter);
   else if (steps.includes(boardFilter)) rows = rows.filter(c => c.status === boardFilter);
   else if (boardFilter === "ready") rows = rows.filter(c => c.counts.answered + c.counts.fromClient > 0);
-  const sum = k => active.reduce((s, c) => s + c.counts[k], 0);
-  const myThreads = OV.threads.filter(t => t.status === "open" && t.to === ME.key);
+  const [sk, sd] = SORT; const dir = sd === "desc" ? -1 : 1;
+  const sval = c => sk === "status" ? steps.indexOf(c.status) : sk === "due" ? (c.due || "9999") : sk === "who" ? (team.find(t => t.key === c.assignee)?.name || "") : sk === "q" ? -(c.counts.answered + c.counts.fromClient + OV.threads.filter(t => t.status === "open" && t.clientId === c.id).length) : c.name.toLowerCase();
+  rows = [...rows].sort((a, b) => { const x = sval(a), y = sval(b); return (x < y ? -1 : x > y ? 1 : a.name.localeCompare(b.name)) * dir; });
   const today = new Date().toISOString().slice(0, 10);
   const lastStep = steps[steps.length - 1];
   const chips = [["all", "All"], ...team.map(t => [t.key, t.name]), ["ready", "Client responded"]];
@@ -79,21 +86,36 @@ function renderBoard() {
       <label class="sb-search">${ICON.search}<input id="srch" placeholder="Search clients"></label>
       <button class="sb-add" id="addC">+ Client</button>
     </div>
-    ${myThreads.length ? `<div class="sheet-sub"><span class="grow"></span><span class="for-you">${plural(myThreads.length, "question")} for you: ${myThreads.slice(0, 2).map(t => `<a href="/team/ask?t=${t.id}" data-go>${esc(t.subject)}</a>`).join(" · ")}</span></div>` : `<div style="height:10px"></div>`}
-    <div class="sheet-wrap"><table class="sheet" id="bt">
+    <div style="height:10px"></div>
+    <div class="sheet-wrap"><table class="sheet" id="bt" style="width:${COLS.reduce((a, c) => a + colW(c[0]), 0)}px">
+      <colgroup>${COLS.map(([k]) => `<col data-c="${k}" style="width:${colW(k)}px">`).join("")}</colgroup>
       <thead>
-        <tr class="hdr"><th>Client</th><th>Status</th><th>Who</th><th>Due</th><th>Questions</th><th>Note</th></tr>
+        <tr class="hdr">${COLS.map(([k, l]) => `<th data-sort="${k}" class="${sk === k ? "sorted" : ""}" title="Sort by ${l.toLowerCase()}">${l}${sk === k ? `<span class="sarr">${sd === "desc" ? "▼" : "▲"}</span>` : ""}<span class="rz" data-rz="${k}" title="Drag to resize"></span></th>`).join("")}</tr>
       </thead>
       <tbody>
       ${rows.map((c, i) => { const [bg, fg] = stepColor(c.status); const late = c.due && c.due < today && c.status !== lastStep; const fill = (OV.stepRowFill || []).includes(c.status); return `<tr data-id="${c.id}" class="${fill ? "row-fill" : ""}" style="${fill ? `--fill:${bg}` : ""}">
         <td class="c-name"><a href="/team/client/${c.id}" data-go>${esc(c.name)}</a></td>
         <td><select data-k="status" class="pill-sel" style="background-color:${bg};color:${fg}">${steps.map(s => `<option ${s === c.status ? "selected" : ""}>${esc(s)}</option>`).join("")}${steps.includes(c.status) ? "" : `<option selected>${esc(c.status)}</option>`}</select></td>
         <td><select data-k="assignee">${team.map(t => `<option value="${t.key}" ${t.key === c.assignee ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></td>
-        <td class="num"><input type="date" data-k="due" value="${esc(c.due)}" class="${late ? "late" : ""}"></td>
+        <td class="num"><input type="date" data-k="due" value="${esc(c.due)}" class="${late ? "late" : ""} ${c.dueAuto ? "" : "due-set"}" title="${c.dueAuto ? (c.dueDays ? `${c.dueDays} business days after month end` : "No due rule — set one on the client") : "Changed for this month only"}"></td>
         <td class="qs">${questionSummary(c)}</td>
         <td class="note"><input data-k="note" value="${esc(c.note)}" placeholder=""></td></tr>`; }).join("") || `<tr><td colspan="6"><div class="empty">${active.length ? "No clients match." : "No clients yet — add your first one."}</div></td></tr>`}
       </tbody></table></div>`;
   wireMonth(renderBoard);
+  $$("#bt th[data-sort]").forEach(th => th.onclick = e => {
+    if (e.target.closest(".rz") || Date.now() - RZ_AT < 400) return;
+    const k = th.dataset.sort; SORT = [k, SORT[0] === k && SORT[1] === "asc" ? "desc" : "asc"]; LS.setItem("hubSort", JSON.stringify(SORT)); renderBoard();
+  });
+  $$("#bt .rz").forEach(h => h.onmousedown = h.ontouchstart = e => {
+    e.preventDefault(); e.stopPropagation();
+    const k = h.dataset.rz, col = $(`#bt col[data-c="${k}"]`), tbl = $("#bt");
+    const x0 = (e.touches ? e.touches[0] : e).clientX, w0 = colW(k), t0 = tbl.offsetWidth;
+    document.body.classList.add("resizing");
+    const mv = ev => { const w = Math.max(60, w0 + (ev.touches ? ev.touches[0] : ev).clientX - x0); col.style.width = w + "px"; tbl.style.width = (t0 + w - w0) + "px"; COLW[k] = w; };
+    const up = () => { document.removeEventListener("mousemove", mv); document.removeEventListener("mouseup", up); document.removeEventListener("touchmove", mv); document.removeEventListener("touchend", up); document.body.classList.remove("resizing"); RZ_AT = Date.now(); LS.setItem("hubColW", JSON.stringify(COLW)); };
+    document.addEventListener("mousemove", mv); document.addEventListener("mouseup", up); document.addEventListener("touchmove", mv); document.addEventListener("touchend", up);
+  });
+  $$("#bt .rz").forEach(h => h.ondblclick = e => { e.stopPropagation(); delete COLW[h.dataset.rz]; LS.setItem("hubColW", JSON.stringify(COLW)); renderBoard(); });
   $$(".sb[data-f]").forEach(ch => ch.onclick = () => { boardFilter = ch.dataset.f; LS.setItem("hubFilter", boardFilter); renderBoard(); });
   $("#stepF").onchange = e => { boardFilter = e.target.value || "all"; renderBoard(); };
   $("#addC").onclick = () => newClient();
@@ -103,6 +125,7 @@ function renderBoard() {
     const tr = el.closest("tr"); const c = OV.clients.find(x => x.id === tr.dataset.id);
     c[el.dataset.k] = el.value;
     await api("/team/close", { method: "POST", body: { clientId: c.id, month: OV.month, [el.dataset.k]: el.value } });
+    if (el.dataset.k === "due") { await loadOverview(); return renderBoard(), toast("Saved"); }
     if (el.dataset.k === "status") {
       const [bg, fg] = stepColor(el.value); el.style.backgroundColor = bg; el.style.color = fg;
       const fill = (OV.stepRowFill || []).includes(el.value); tr.classList.toggle("row-fill", fill); tr.style.setProperty("--fill", fill ? bg : "");
@@ -114,6 +137,7 @@ function newClient() {
   modal(`<h2>New client</h2><div class="field"><label>Business name</label><input id="cn"></div>
     <div class="row" style="flex-wrap:nowrap"><div class="field" style="flex:1"><label>Contact first name</label><input id="cf"></div><div class="field" style="flex:1"><label>Last name</label><input id="cl"></div></div>
     <div class="field"><label>Contact email (they sign in with this)</label><input id="ce" type="email"></div>
+    <div class="field"><label>Close due</label><select id="cdd">${[3, 5, 7, 10, 15, 20].map(n => `<option value="${n}" ${n === 10 ? "selected" : ""}>${n} business days after month end</option>`).join("")}</select></div>
     <p class="small muted">Add more contacts later under Portal settings.</p>
     <div class="row" style="justify-content:flex-end"><button class="btn" data-x>Cancel</button><button class="btn pri" data-s>Create</button></div>`,
     (m, close) => {
@@ -121,13 +145,14 @@ function newClient() {
       $("[data-s]", m).onclick = async () => {
         const name = $("#cn", m).value.trim(); if (!name) return toast("Add a name");
         const contacts = $("#ce", m).value ? [{ first: $("#cf", m).value, last: $("#cl", m).value, email: $("#ce", m).value }] : [];
-        const c = await api("/team/clients", { method: "POST", body: { name, contacts } });
+        const c = await api("/team/clients", { method: "POST", body: { name, contacts, dueDays: +$("#cdd", m).value } });
         close(); OV = null; go("/team/client/" + c.id);
       };
     });
 }
 
 // ---------- client page (mirrors Double's client panel) ----------
+const DUE_OPTS = [3, 5, 7, 10, 15, 20, ""];
 let CTAB = SS.getItem("ctab") || "comm", QTAB = "txn";
 const QFILTER = JSON.parse(LS.getItem("qfilter") || '{"draft":true,"open":true,"answered":true,"resolved":false}');
 let CD = null; // current client data
@@ -161,7 +186,8 @@ async function clientPage(cid, keepScroll) {
         ${monthPicker()}
         <select id="st">${OV.steps.map(s => `<option ${s === d.close.status ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
         <select id="as">${OV.team.map(t => `<option value="${t.key}" ${t.key === d.close.assignee ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>
-        <input type="date" id="du" value="${esc(d.close.due)}">
+        <input type="date" id="du" value="${esc(d.close.due)}" title="${d.close.dueAuto ? "From the due rule" : "Changed for this month only"}">
+        <select id="dr" title="Due rule: remembered every month">${DUE_OPTS.map(n => `<option value="${n}" ${String(n) === String(c.dueDays === undefined ? 10 : (c.dueDays || "")) ? "selected" : ""}>${n ? `Due ${n} business days after month end` : "No due rule"}</option>`).join("")}</select>
         <button class="btn" id="pv">${ICON.eye} Preview portal</button>
       </div></div>
     <div class="dtabs">${tabs.map(([k, ic, l]) => `<a data-t="${k}" class="${CTAB === k ? "on" : ""}">${ic} ${l}</a>`).join("")}</div>
@@ -170,7 +196,8 @@ async function clientPage(cid, keepScroll) {
   wireMonth(() => clientPage(cid, true));
   $("#st").onchange = e => save("status", e.target.value);
   $("#as").onchange = e => save("assignee", e.target.value);
-  $("#du").onchange = e => save("due", e.target.value);
+  $("#du").onchange = async e => { await save("due", e.target.value); OV = null; clientPage(cid, true); };
+  $("#dr").onchange = async e => { await api("/team/clients", { method: "POST", body: { id: c.id, dueDays: +e.target.value || null } }); OV = null; toast("Due rule saved — applies every month"); clientPage(cid, true); };
   $("#pv").onclick = () => previewPortal(c.id);
   $$(".dtabs a[data-t]").forEach(a => a.onclick = () => { CTAB = a.dataset.t; SS.setItem("ctab", CTAB); clientPage(cid, true); });
   const tab = $("#tab");
