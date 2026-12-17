@@ -460,3 +460,7 @@ table.sheet td.rv{padding:0 8px;white-space:nowrap}
 .rv-link:hover{background:#d4eadc}
 .rv-x,.rv-add{border:0;background:transparent;color:#9ca3af;cursor:pointer;font-size:13px;padding:2px 6px;border-radius:6px}
 .rv-add{opacity:0}tr:hover .rv-add{opacity:1}.rv-x:hover,.rv-add:hover{background:#eef0ef;color:#374151}
+
+td.qact{white-space:nowrap;text-align:right;width:1%}
+td.qact .btn{display:inline-flex;align-items:center;gap:3px}
+td.qact .btn svg{width:12px;height:12px}
