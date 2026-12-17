@@ -70,10 +70,30 @@ function renderPackage(el, pkg, opts = {}) {
 
 function printPackage(pkg, clientName) {
   if (DEMO) return toast("In the live hub this saves the whole package as a PDF.");
-  const p = $("#print");
-  p.innerHTML = `<div class="pr-page pr-cover"><img src="${BRAND?.hasLogo ? logoURL() : IMG.logo}" alt="" style="height:120px;margin-bottom:40px"><div style="font-size:22px;font-weight:600">${esc(clientName || "")}</div>
-      <div style="font-size:16px;margin-top:6px">${esc(pkg.title)}</div><div style="margin-top:30px;color:#666">Prepared by ${esc(BRAND?.firm || "Wenonah Bookkeeping")}</div></div>` +
-    pkg.reports.map(r => `<div class="pr-page"><div class="rep-title"><div class="t">${esc(clientName || "")}</div><div class="t">${esc(r.title)}</div><div class="s">${esc(r.subtitle || "")}</div></div>${finTable(r, {}, false, r.flags || {})}</div>`).join("");
+  // Each report is split into fixed-size pages so the table of contents can show real page numbers.
+  const ROWS = 28;
+  const firm = BRAND?.firm || "Wenonah Bookkeeping";
+  const sections = pkg.reports.map(r => {
+    const tpl = document.createElement("div");
+    tpl.innerHTML = finTable(r, {}, false, r.flags || {});
+    const head = tpl.querySelector("thead")?.outerHTML || "";
+    const rows = [...tpl.querySelectorAll("tbody tr")].map(tr => tr.outerHTML);
+    const chunks = [];
+    for (let i = 0; i < Math.max(rows.length, 1); i += ROWS) chunks.push(rows.slice(i, i + ROWS));
+    return { r, head, chunks };
+  });
+  let page = 3; // 1 = cover, 2 = contents
+  sections.forEach(sec => { sec.start = page; page += sec.chunks.length; });
+  const total = page - 1;
+  const foot = n => `<div class="pr-foot"><span>${esc(clientName || "")} · ${esc(pkg.title)}</span><span>Page ${n} of ${total}</span></div>`;
+  const cover = `<div class="pr-page pr-cover"><img src="${BRAND?.hasLogo ? logoURL() : IMG.logo}" alt="" style="height:120px;margin-bottom:40px"><div style="font-size:22px;font-weight:600">${esc(clientName || "")}</div>
+      <div style="font-size:16px;margin-top:6px">${esc(pkg.title)}</div><div style="margin-top:30px;color:#666">Prepared by ${esc(firm)}</div></div>`;
+  const toc = `<div class="pr-page pr-toc"><div class="rep-title"><div class="t">${esc(clientName || "")}</div><div class="t">Table of Contents</div><div class="s">${esc(pkg.title)}</div></div>
+      <table class="toc">${sections.map((sec, i) => `<tr><td class="no">${i + 1}.</td><td class="nm"><a href="#pr-sec-${i}">${esc(sec.r.title)}</a>${sec.r.subtitle ? `<div class="sub">${esc(sec.r.subtitle)}</div>` : ""}</td><td class="dots"></td><td class="pg">${sec.start}</td></tr>`).join("")}</table>${foot(2)}</div>`;
+  const body = sections.map((sec, i) => sec.chunks.map((ch, j) => `<div class="pr-page"${j === 0 ? ` id="pr-sec-${i}"` : ""}>
+      <div class="rep-title"><div class="t">${esc(clientName || "")}</div><div class="t">${esc(sec.r.title)}${j ? " (continued)" : ""}</div><div class="s">${esc(sec.r.subtitle || "")}</div></div>
+      <div class="rep-scroll"><table class="fin">${sec.head}<tbody>${ch.join("") || `<tr><td class="faint">No activity.</td></tr>`}</tbody></table></div>${foot(sec.start + j)}</div>`).join("")).join("");
+  $("#print").innerHTML = cover + toc + body;
   const old = document.title;
   document.title = `${clientName || ""} ${pkg.title}`.trim();
   window.print();
