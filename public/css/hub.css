@@ -452,3 +452,5 @@ tr.qs-flash td{background:#ecf7f0;transition:background .6s}
   .qs-ans{grid-column:1/2;margin-top:6px}.qs-act{grid-column:2;align-self:end;padding-bottom:6px!important}
   .qs-ans textarea{font-size:16px}
 }
+.danger-zone{margin-top:32px;border:1px solid #f3c7c3;background:#fff8f7;border-radius:10px;padding:14px 16px;display:flex;gap:16px;align-items:center;justify-content:space-between;max-width:760px}
+.btn.btn-del{background:#B42318;color:#fff;border-color:#B42318}.btn.btn-del:hover{background:#912018}
